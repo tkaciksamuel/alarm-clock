@@ -11,11 +11,43 @@ from PyQt6.QtWidgets import (
     QRadioButton,
     QButtonGroup,
     QFileDialog,
-    QDialog
+    QDialog,
+    QDialogButtonBox
 )
 
 ICONS_DIR = Path(__file__).resolve().parent.parent / 'icons'
 BACKGROUNDS_DIR = Path(__file__).resolve().parent.parent / 'backgrounds'
+
+class CropPreview(QLabel):
+    def __init__(self, image, width, height):
+        super().__init__()
+        self.image = image
+        self.setFixedSize(width, height)
+        self.crop_x = (image.width() - width) // 2
+        self.crop_y = (image.height() - height) // 2
+        self.update_preview()
+
+    def update_preview(self):
+        self.setPixmap(self.image.copy(
+            self.crop_x, self.crop_y, self.width(), self.height()
+        ))
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.last_position = event.position().toPoint()
+
+    def mouseMoveEvent(self, event):
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            position = event.position().toPoint()
+            delta = position - self.last_position
+            self.last_position = position
+
+            max_x = self.image.width() - self.width()
+            max_y = self.image.height() - self.height()
+            self.crop_x = max(0, min(self.crop_x - delta.x(), max_x))
+            self.crop_y = max(0, min(self.crop_y - delta.y(), max_y))
+            self.update_preview()
+
 
 class BackgroundScreen(QWidget):
     back_requested = pyqtSignal()
@@ -114,17 +146,32 @@ class BackgroundScreen(QWidget):
         scaled = image.scaled(
             width, height,
             Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-            Qt.TransformationMode.SmoothTransformation,
+            Qt.TransformationMode.SmoothTransformation
         )
-
-        x = (scaled.width() - width) // 2
-        y = (scaled.height() - height) // 2
 
         dialog = QDialog(self)
         dialog.setWindowTitle('Crop background')
         layout = QVBoxLayout(dialog)
-        preview = QLabel()
-        preview.setPixmap(scaled.copy(x, y, width, height))
+        preview = CropPreview(scaled, width, height)
         layout.addWidget(preview)
+        layout.addLayout(self.create_crop_buttons(dialog))
+        dialog.setFixedSize(dialog.sizeHint())
         dialog.exec()
+
+    def create_crop_buttons(self, dialog):
+        row = QHBoxLayout()
+
+        cancel_button = QPushButton('Cancel')
+        cancel_button.clicked.connect(dialog.reject)
+        row.addWidget(cancel_button)
+
+        row.addStretch()
+
+        ok_button = QPushButton('OK')
+        ok_button.setDefault(True)
+        ok_button.clicked.connect(dialog.accept)
+        row.addWidget(ok_button)
+
+        return row
+
 
