@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal, QSize
-from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtGui import QFont, QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QWidget,
     QVBoxLayout,
@@ -9,7 +9,9 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QLabel,
     QRadioButton,
-    QButtonGroup
+    QButtonGroup,
+    QFileDialog,
+    QDialog
 )
 
 ICONS_DIR = Path(__file__).resolve().parent.parent / 'icons'
@@ -37,6 +39,10 @@ class BackgroundScreen(QWidget):
         self.configure_background_choices()
 
         self.layout.addStretch()
+
+        self.import_button = QPushButton('+ Import')
+        self.import_button.clicked.connect(self.import_background)
+        self.layout.addWidget(self.import_button)
 
     def configure_back_button(self):
         self.back_button.setIcon(QIcon(str(ICONS_DIR / 'back.svg')))
@@ -86,3 +92,39 @@ class BackgroundScreen(QWidget):
             if button.property('background') == filename:
                 button.setChecked(True)
                 break
+
+    def import_background(self):
+        filename = self.choose_image_file()
+        if filename:
+            self.crop_image(filename)
+
+    def choose_image_file(self):
+        filename, _ = QFileDialog.getOpenFileName(
+            self, 'Import background', '', 'Images (*.png *.jpeg *.jpg)'
+        )
+        return filename
+
+    def crop_image(self, filename):
+        image = QPixmap(filename)
+
+        if image.isNull():
+            return
+
+        width, height = 240, 420
+        scaled = image.scaled(
+            width, height,
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+
+        x = (scaled.width() - width) // 2
+        y = (scaled.height() - height) // 2
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Crop background')
+        layout = QVBoxLayout(dialog)
+        preview = QLabel()
+        preview.setPixmap(scaled.copy(x, y, width, height))
+        layout.addWidget(preview)
+        dialog.exec()
+

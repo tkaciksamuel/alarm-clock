@@ -35,8 +35,6 @@ class WallpaperStack(QStackedWidget):
 
     def set_wallpaper(self, image_path):
         self.wallpaper = QPixmap(str(image_path))
-        print(f"Wallpaper path: {image_path}")
-        print(f"File exists: {image_path.is_file()} | Image loaded: {not self.wallpaper.isNull()}")
         self.update()
 
     def paintEvent(self, event):
