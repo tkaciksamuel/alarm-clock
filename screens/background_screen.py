@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
     QButtonGroup,
     QFileDialog,
     QDialog,
-    QDialogButtonBox
+    QDialogButtonBox, QInputDialog, QMessageBox
 )
 
 ICONS_DIR = Path(__file__).resolve().parent.parent / 'icons'
@@ -105,6 +105,10 @@ class BackgroundScreen(QWidget):
         for filename in ('default.jpg', 'smoking.jpg', 'spiral.jpg'):
             self.add_background_choice(filename)
 
+        for path in sorted(BACKGROUNDS_DIR.glob('*.png')):
+            if path.is_file():
+                self.add_background_choice(path.name)
+
         self.set_selected_background('default.jpg')
 
     def add_background_choice(self, filename):
@@ -127,8 +131,29 @@ class BackgroundScreen(QWidget):
 
     def import_background(self):
         filename = self.choose_image_file()
-        if filename:
-            self.crop_image(filename)
+
+        if not filename:
+            return
+
+        cropped_image = self.crop_image(filename)
+
+        if cropped_image is None:
+            return
+
+        destination = self.request_background_name(filename)
+
+        if destination is None:
+            return
+
+        if self.save_background(cropped_image, destination):
+            self.add_background_choice(destination.name)
+
+    def save_background(self, cropped_image, destination):
+        if cropped_image.save(str(destination), 'PNG'):
+            return True
+
+        QMessageBox.warning(self, 'Import failed', 'Could not save background')
+        return False
 
     def choose_image_file(self):
         filename, _ = QFileDialog.getOpenFileName(
@@ -156,7 +181,11 @@ class BackgroundScreen(QWidget):
         layout.addWidget(preview)
         layout.addLayout(self.create_crop_buttons(dialog))
         dialog.setFixedSize(dialog.sizeHint())
-        dialog.exec()
+
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            return preview.pixmap()
+
+        return None
 
     def create_crop_buttons(self, dialog):
         row = QHBoxLayout()
@@ -173,5 +202,56 @@ class BackgroundScreen(QWidget):
         row.addWidget(ok_button)
 
         return row
+
+    def request_background_name(self, source):
+        suggested_name = Path(source).stem
+
+        while True:
+            name, accepted = QInputDialog.getText(
+                self, 'Name your background', 'Background name:', text=suggested_name
+            )
+            if not accepted:
+                return None
+
+            name = name.strip().removesuffix('.png').strip()
+            suggested_name = name
+
+            if not self.is_valid_background_name(name):
+                QMessageBox.warning(self, 'Invalid name', 'Enter a valid filename.')
+                continue
+
+            destination = BACKGROUNDS_DIR / f'{name}.png'
+
+            if self.background_name_exists(destination):
+                QMessageBox.warning(
+                    self, 'Name already exists', 'Choose different name'
+                )
+                continue
+
+            return destination
+
+    def is_valid_background_name(self, name):
+        invalid_characters = '<>:"/\\|?'
+
+        reserved_names = {
+            'CON', 'PRN', 'AUX', 'NUL',
+            *(f'COM{number}' for number in range(1, 10)),
+            *(f'LPT{number}' for number in range(1, 10)),
+        }
+
+        return (
+            bool(name)
+            and not name.endswith('.')
+            and name.split('.')[0].upper() not in reserved_names
+            and not any(character in invalid_characters for character in name)
+            and not any(ord(character) < 32 for character in name)
+        )
+
+    def background_name_exists(self, destination):
+        return any(
+            path.stem.casefold() == destination.stem.casefold()
+            for path in destination.parent.iterdir()
+        )
+
 
 
