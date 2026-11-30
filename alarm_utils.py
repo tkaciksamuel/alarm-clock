@@ -6,3 +6,6 @@ def seconds_until_alarm(alarm):
 
     seconds = now.secsTo(alarm_time)
     return seconds % (24 * 60 * 60)
+
+def find_next_alarm(alarms):
+    return min(alarms, key=seconds_until_alarm, default=None)
